@@ -1,0 +1,346 @@
+<!DOCTYPE html><html>
+<head>
+<meta charset="utf-8">
+<title>RTS单位编辑器</title><style>
+
+body{
+background:#202020;
+color:white;
+font-family:Arial;
+}
+
+canvas{
+border:1px solid #888;
+cursor:crosshair;
+}
+
+table{
+border-collapse:collapse;
+margin-top:10px;
+}
+
+td,th{
+border:1px solid #666;
+padding:5px;
+}
+
+input{
+width:80px;
+}
+
+button{
+margin:5px;
+}
+
+</style></head><body><h1>RTS单位动画编辑器</h1>单位名称
+
+<input id="unitName" value="infantry"><br><br>
+
+导入PNG精灵图
+
+<input type="file" id="pngFile"><br><br>
+
+<canvas id="sheet"></canvas>
+
+<p>鼠标拖动可圈选精灵区域</p>当前坐标：
+
+X <span id="sx">0</span>
+Y <span id="sy">0</span>
+W <span id="sw">0</span>
+H <span id="sh">0</span>
+
+<br><button onclick="addSprite()">添加精灵</button>
+<button onclick="exportSpriteXML()">导出 unit_名称.xml</button>
+
+<table id="spriteTable"><tr>
+<th>名称</th>
+<th>X</th>
+<th>Y</th>
+<th>W</th>
+<th>H</th>
+</tr></table><hr><h2>动画帧</h2>方向
+
+<select id="dir"><option value="0">上</option>
+<option value="1">右上</option>
+<option value="2">右</option>
+<option value="3">右下</option>
+<option value="4">下</option>
+<option value="5">左下</option>
+<option value="6">左</option>
+<option value="7">左上</option></select><button onclick="addFrame()">添加帧</button>
+<button onclick="play()">播放动画</button>
+
+<button onclick="exportMotionXML()">导出 unit_motion.xml</button>
+<button onclick="exportBIN()">导出 unit_名称.bin</button>
+
+<table id="frameTable"><tr>
+<th>精灵</th>
+<th>图层</th>
+<th>时间</th>
+<th>旋转</th>
+</tr></table><canvas id="preview" width="128" height="128"></canvas>
+
+<script>
+
+let img=new Image()
+
+let sheet=document.getElementById("sheet")
+let ctx=sheet.getContext("2d")
+
+let sprites=[]
+let frames=[]
+
+document.getElementById("pngFile").onchange=function(e){
+
+let file=e.target.files[0]
+
+let reader=new FileReader()
+
+reader.onload=function(ev){
+
+img.src=ev.target.result
+
+img.onload=function(){
+
+sheet.width=img.width
+sheet.height=img.height
+
+ctx.drawImage(img,0,0)
+
+}
+
+}
+
+reader.readAsDataURL(file)
+
+}
+
+let startX,startY
+let selecting=false
+
+sheet.onmousedown=function(e){
+
+selecting=true
+
+startX=e.offsetX
+startY=e.offsetY
+
+}
+
+sheet.onmouseup=function(e){
+
+selecting=false
+
+let w=e.offsetX-startX
+let h=e.offsetY-startY
+
+document.getElementById("sx").innerText=startX
+document.getElementById("sy").innerText=startY
+document.getElementById("sw").innerText=w
+document.getElementById("sh").innerText=h
+
+}
+
+function addSprite(){
+
+let x=parseInt(document.getElementById("sx").innerText)
+let y=parseInt(document.getElementById("sy").innerText)
+let w=parseInt(document.getElementById("sw").innerText)
+let h=parseInt(document.getElementById("sh").innerText)
+
+sprites.push({name:"sprite"+sprites.length,x,y,w,h})
+
+drawSpriteTable()
+
+}
+
+function drawSpriteTable(){
+
+let t=document.getElementById("spriteTable")
+
+while(t.rows.length>1)t.deleteRow(1)
+
+sprites.forEach((s,i)=>{
+
+let r=t.insertRow()
+
+r.insertCell().innerText=s.name
+r.insertCell().innerText=s.x
+r.insertCell().innerText=s.y
+r.insertCell().innerText=s.w
+r.insertCell().innerText=s.h
+
+})
+
+}
+
+function addFrame(){
+
+frames.push({sprite:0,layer:0,time:100,rot:0})
+
+drawFrameTable()
+
+}
+
+function drawFrameTable(){
+
+let t=document.getElementById("frameTable")
+
+while(t.rows.length>1)t.deleteRow(1)
+
+frames.forEach((f,i)=>{
+
+let r=t.insertRow()
+
+r.insertCell().innerHTML='<input value="'+f.sprite+'" onchange="frames['+i+'].sprite=this.value">'
+r.insertCell().innerHTML='<input value="'+f.layer+'" onchange="frames['+i+'].layer=this.value">'
+r.insertCell().innerHTML='<input value="'+f.time+'" onchange="frames['+i+'].time=this.value">'
+r.insertCell().innerHTML='<input value="'+f.rot+'" onchange="frames['+i+'].rot=this.value">'
+
+})
+
+}
+
+let index=0
+let playing=false
+
+function play(){
+
+playing=true
+index=0
+
+loop()
+
+}
+
+function loop(){
+
+if(!playing)return
+
+let f=frames[index]
+
+drawPreview(f)
+
+setTimeout(()=>{
+
+index++
+
+if(index>=frames.length)index=0
+
+loop()
+
+},f.time)
+
+}
+
+function drawPreview(f){
+
+let c=document.getElementById("preview")
+
+let p=c.getContext("2d")
+
+p.clearRect(0,0,128,128)
+
+let s=sprites[f.sprite]
+
+if(!s)return
+
+p.save()
+
+p.translate(64,64)
+
+p.rotate(f.rot*Math.PI/180)
+
+p.drawImage(img,s.x,s.y,s.w,s.h,-32,-32,64,64)
+
+p.restore()
+
+}
+
+function exportSpriteXML(){
+
+let name=document.getElementById("unitName").value
+
+let xml='<?xml version="1.0" encoding="UTF-8"?>\n'
+
+xml+='<Texture name="'+name+'.png"/>\n'
+xml+='<Images>\n'
+
+sprites.forEach(s=>{
+
+xml+='<Image name="'+s.name+'" x="'+s.x+'" y="'+s.y+'" w="'+s.w+'" h="'+s.h+'"/>\n'
+
+})
+
+xml+='</Images>'
+
+download(xml,"unit_"+name+".xml")
+
+}
+
+function exportMotionXML(){
+
+let xml='<?xml version="1.0" encoding="UTF-8"?>\n'
+
+xml+='<Motion>\n'
+
+frames.forEach(f=>{
+
+xml+='<Frame sprite="'+f.sprite+'" layer="'+f.layer+'" time="'+f.time+'" rotation="'+f.rot+'"/>\n'
+
+})
+
+xml+='</Motion>'
+
+download(xml,"unit_motion.xml")
+
+}
+
+function exportBIN(){
+
+let name=document.getElementById("unitName").value
+
+let buf=new ArrayBuffer(frames.length*20)
+
+let dv=new DataView(buf)
+
+frames.forEach((f,i)=>{
+
+let o=i*20
+
+dv.setInt32(o,parseInt(document.getElementById("dir").value),true)
+dv.setInt32(o+4,parseInt(f.sprite),true)
+dv.setInt32(o+8,parseInt(f.layer),true)
+dv.setInt32(o+12,parseInt(f.time),true)
+dv.setInt32(o+16,parseInt(f.rot),true)
+
+})
+
+let blob=new Blob([buf])
+
+let a=document.createElement("a")
+
+a.href=URL.createObjectURL(blob)
+
+a.download="unit_"+name+".bin"
+
+a.click()
+
+}
+
+function download(text,name){
+
+let a=document.createElement("a")
+
+let file=new Blob([text])
+
+a.href=URL.createObjectURL(file)
+
+a.download=name
+
+a.click()
+
+}
+
+</script></body>
+</html>
